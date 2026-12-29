@@ -43,7 +43,7 @@ BYTE share_installed = 0;
            AX. */
 extern int ASMPASCAL
            share_open_check(const char FAR * filename,  /* pointer to fully qualified filename */
-                            unsigned short pspseg,      /* psp segment address of owner process */
+                            seg pspseg,      /* psp segment address of owner process */
                             int openmode,       /* 0=read-only, 1=write-only, 2=read-write,
                                                    4=read-only without access date (DOS 7) */
                             int sharemode);     /* low byte: SHARE_COMPAT, etc...
@@ -67,7 +67,7 @@ extern void ASMPASCAL
            If non-zero is returned, it is the negated return value for
            the DOS call. */
 extern int ASMPASCAL
-            share_access_check(unsigned short pspseg,    /* psp segment address of owner process */
+            share_access_check(seg pspseg,    /* psp segment address of owner process */
                               int fileno,       /* file_table entry number */
                               unsigned long ofs,        /* offset into file */
                               unsigned long len,        /* length (in bytes) of region to access */
@@ -79,7 +79,7 @@ extern int ASMPASCAL
            If the return value is non-zero, it is the negated error
            return code for the DOS 0x5c call. */
 extern int ASMPASCAL
-            share_lock_unlock(unsigned short pspseg,     /* psp segment address of owner process */
+            share_lock_unlock(seg pspseg,     /* psp segment address of owner process */
                              int fileno,        /* file_table entry number */
                              unsigned long ofs, /* offset into file */
                              unsigned long len, /* length (in bytes) of region to lock or unlock */
@@ -90,7 +90,7 @@ extern int ASMPASCAL
              1 if open
              0 if not */
 extern int ASMPASCAL
-            share_is_file_open(const char far * filename, unsigned short *mode, unsigned short *pspseg);
+            share_is_file_open(const char far * filename, unsigned short *mode, seg *pspseg);
 
 /* /// End of additions for SHARE.  - Ron Cemer */
 
@@ -220,7 +220,7 @@ long DosRWSft(int sft_idx, size_t n, void FAR * bp, int mode)
   /* Get the SFT block that contains the SFT      */
   sft FAR *s = idx_to_sft(sft_idx);
 
-  if (FP_OFF(s) == (size_t) - 1)
+  if (BAD_SFT(s))
   {
     return DE_INVLDHNDL;
   }
@@ -327,7 +327,7 @@ long DosRWSft(int sft_idx, size_t n, void FAR * bp, int mode)
 COUNT SftSeek2(int sft_idx, LONG new_pos, unsigned mode, UDWORD * p_result)
 {
   sft FAR *s = idx_to_sft(sft_idx);
-  if (FP_OFF(s) == (size_t) -1)
+  if (BAD_SFT(s))
     return DE_INVLDHNDL;
         
   /* Test for invalid mode                        */
@@ -449,7 +449,7 @@ const char FAR *get_root(const char FAR * fname)
 
 STATIC void ConvertPathNameToFCBName(char *FCBName, const char *PathName)
 {
-  ConvertNameSZToName83(FCBName, (char *)FP_OFF(get_root(PathName)));
+  ConvertNameSZToName83(FCBName, NEAR_PTR(get_root(PathName)));
   FCBName[FNAME_SIZE + FEXT_SIZE] = '\0';
 }
 
@@ -753,7 +753,7 @@ COUNT DosCloseSft(int sft_idx, BOOL commitonly)
   sft FAR *sftp = idx_to_sft(sft_idx);
   int result;
 
-  if (FP_OFF(sftp) == (size_t) - 1)
+  if (BAD_SFT(sftp))
     return DE_INVLDHNDL;
 
   lpCurSft = sftp;
@@ -805,7 +805,7 @@ COUNT DosClose(COUNT hndl)
   psp FAR *p = MK_FP(cu_psp, 0);
   int sft_idx = get_sft_idx(hndl);
 
-  if (FP_OFF(idx_to_sft(sft_idx)) == (size_t) - 1)
+  if (BAD_SFT(idx_to_sft(sft_idx)))
     return DE_INVLDHNDL;
 
   /* We must close the (valid) file handle before any critical error */
@@ -1047,7 +1047,7 @@ COUNT DosChangeDir(BYTE FAR * s)
 
   set_fcbname();
 
-  if ((FP_OFF(current_ldt) != 0xFFFF) &&
+  if (!IS_NO_CDS(current_ldt) &&
       (strlen(PriPathName) >= sizeof(current_ldt->cdsCurrentPath)))
     return DE_PATHNOTFND;
 
@@ -1072,7 +1072,7 @@ COUNT DosChangeDir(BYTE FAR * s)
         Some redirectors do not write back to the CDS.
         SHSUCdX needs this. jt
 */
-  if (FP_OFF(current_ldt) != 0xFFFF)
+  if (!IS_NO_CDS(current_ldt))
   {
      fstrcpy(current_ldt->cdsCurrentPath, PriPathName);
      if (PriPathName[7] == 0)
@@ -1124,7 +1124,13 @@ COUNT DosFindFirst(UCOUNT attr, BYTE FAR * name)
 #endif
 
   dta = &sda_tmp_dm;
+#ifdef RISCV64
+  /* these are not guaranteed to be adjacent as in kernel.asm */
+  memset(&sda_tmp_dm, 0, sizeof(dmatch));
+  memset(&SearchDir, 0, sizeof(struct dirent));
+#else
   memset(&sda_tmp_dm, 0, sizeof(dmatch)+sizeof(struct dirent));
+#endif
 
   if (rc & IS_NETWORK)
     rc = network_redirector_fp(REM_FINDFIRST, current_ldt);
@@ -1139,7 +1145,7 @@ COUNT DosFindFirst(UCOUNT attr, BYTE FAR * name)
     SearchDir.dir_attrib = D_DEVICE;
     SearchDir.dir_time = dos_gettime();
     SearchDir.dir_date = dos_getdate();
-    p = (char *)FP_OFF(get_root(PriPathName));
+    p = NEAR_PTR(get_root(PriPathName));
     memset(SearchDir.dir_name, ' ', FNAME_SIZE + FEXT_SIZE);
     for (i = 0; i < FNAME_SIZE && *p && *p != '.'; i++)
       SearchDir.dir_name[i] = *p++;
@@ -1198,7 +1204,7 @@ COUNT DosGetFtime(COUNT hndl, ddate * dp, dtime * tp)
 /*sfttbl FAR *sp;*/
 
   /* Get the SFT block that contains the SFT      */
-  if (FP_OFF(s = get_sft(hndl)) == (size_t) - 1)
+  if (BAD_SFT(s = get_sft(hndl)))
     return DE_INVLDHNDL;
 
   *dp = s->sft_date;
@@ -1211,7 +1217,7 @@ COUNT DosSetFtimeSft(int sft_idx, ddate dp, dtime tp)
   /* Get the SFT block that contains the SFT      */
   sft FAR *s = idx_to_sft(sft_idx);
 
-  if (FP_OFF(s) == (size_t) - 1)
+  if (BAD_SFT(s))
     return DE_INVLDHNDL;
 
   /* If SFT entry refers to a device, do nothing */
@@ -1278,7 +1284,8 @@ COUNT DosSetFattr(BYTE FAR * name, UWORD attrp)
   DebugPrintf(("DosSetFattr(%s)\n", name));
   if (IsShareInstalled(TRUE))
   {
-    UWORD mode, psp;
+    UWORD mode;
+    seg psp;
 
     /* if opened in compatibility mode by same process then allow,
        otherwise if opened trigger int 24h (abort/retry), looping to
@@ -1332,7 +1339,8 @@ UBYTE DosSelectDrv(UBYTE drv)
 COUNT DosDelete(BYTE FAR * path, int attrib)
 {
   COUNT result;
-  UWORD mode, psp;
+  UWORD mode;
+    seg psp;
 
   result = truename(path, PriPathName, CDS_MODE_CHECK_DEV_PATH);
   if (result < SUCCESS)
@@ -1355,13 +1363,14 @@ COUNT DosDelete(BYTE FAR * path, int attrib)
 
 COUNT DosRenameTrue(BYTE * path1, BYTE * path2, int attrib)
 {
-  UWORD mode, psp;
+  UWORD mode;
+    seg psp;
 
   if (path1[0] != path2[0])
   {
     return DE_DEVICE; /* not same device */
   }
-  if (FP_OFF(current_ldt) == 0xFFFF || (current_ldt->cdsFlags & CDSNETWDRV))
+  if (IS_NO_CDS(current_ldt) || (current_ldt->cdsFlags & CDSNETWDRV))
     return network_redirector(REM_RENAME);
 
   if (IsShareInstalled(TRUE) && share_is_file_open(path1, &mode, &psp) &&
@@ -1420,7 +1429,7 @@ COUNT DosLockUnlock(COUNT hndl, LONG pos, LONG len, COUNT unlock)
   sft FAR *s;
 
   /* Get the SFT block that contains the SFT      */
-  if (FP_OFF(s = get_sft(hndl)) == (size_t) - 1)
+  if (BAD_SFT(s = get_sft(hndl)))
     return DE_INVLDHNDL;
 
   if (s->sft_flags & SFT_FSHARED)

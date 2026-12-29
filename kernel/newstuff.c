@@ -35,7 +35,9 @@
 */
 int SetJFTSize(UWORD nHandles)
 {
-  UWORD block, maxBlock, i;
+  seg block;
+  PARA maxBlock;
+  UWORD i;
   psp FAR *ppsp = MK_FP(cu_psp, 0);
   UBYTE FAR *newtab;
 
@@ -283,7 +285,7 @@ COUNT truename(const char FAR * src, char * dest, COUNT mode)
       addChar(src0);
       unc_src++;
     } while (src0);
-    current_ldt = (struct cds FAR *)MK_FP(0xFFFF,0xFFFF);
+    current_ldt = NO_CDS;
     tn_printf(("Returning path: \"%s\"\n", dest));
     /* Flag as network - drive bits are empty but shouldn't get */
     /* referenced for network with empty current_ldt.           */
@@ -388,7 +390,7 @@ COUNT truename(const char FAR * src, char * dest, COUNT mode)
      */
     result = 'P' - 'A';  /* return drive P: */
     /* cdsEntry = get_cds_unvalidated(result);  * WARNING: may point past valid memory! if result >= lastdrive */
-    cdsEntry = (struct cds FAR *)MK_FP(-1,-1);
+    cdsEntry = NO_CDS;
     tn_printf(("No CDS using entry P: #%u\n", result));
     fmemset(&TempCDS, 0, sizeof(TempCDS));
     fstrcpy(TempCDS.cdsCurrentPath, s);  /* just device name no path or drive letter */
@@ -402,7 +404,7 @@ COUNT truename(const char FAR * src, char * dest, COUNT mode)
 invalid_path:
     return DE_PATHNOTFND;
   } else {
-    if (cdsEntry != (struct cds FAR *)MK_FP(-1,-1))
+    if (cdsEntry != NO_CDS)
     fmemcpy(&TempCDS, cdsEntry, sizeof(TempCDS));
   }
   current_ldt = cdsEntry; /* update current_ldt for compatibility, stored in LOL */
@@ -471,7 +473,7 @@ invalid_path:
     cp = TempCDS.cdsCurrentPath;
     /* ensure termination of strcpy */
     cp[MAX_CDSPATH - 1] = '\0';
-    if ((cdsEntry != (struct cds FAR *)MK_FP(-1,-1)) && ((TempCDS.cdsFlags & CDSNETWDRV) == 0))
+    if ((cdsEntry != NO_CDS) && ((TempCDS.cdsFlags & CDSNETWDRV) == 0))
     {
       if (media_check(TempCDS.cdsDpb) < 0)
         return DE_PATHNOTFND;

@@ -227,11 +227,11 @@ Freeman Publishing, Lawrence KS, USA (ISBN 0-87930-436-7).\n\
 /* ACCESSING THEM                                                       */
 
 extern UWORD ASM NetBios;
-extern BYTE * ASM net_name;
+extern BYTE ASM net_name[];
 extern BYTE ASM net_set_count;
 extern BYTE ASM NetDelay, ASM NetRetry;
 
-extern UWORD ASM first_mcb,         /* Start of user memory                 */
+extern PARA ASM first_mcb,          /* Start of user memory                 */
   ASM uppermem_root;                /* Start of umb chain (usually 9fff)    */
 extern char * ASM inputptr;         /* pointer to unread CON input          */ 
 extern sfttbl FAR * ASM sfthead;    /* System File Table head               */

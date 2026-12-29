@@ -88,7 +88,7 @@ BYTE FAR *FatGetDrvData(UBYTE drive, UBYTE * pspc, UWORD * bps, UWORD * nc)
 #define PARSE_RET_BADDRIVE      0xff
 
 #ifndef IPL
-UWORD FcbParseFname(UBYTE *wTestMode, const BYTE FAR * lpFileName, fcb FAR * lpFcb)
+PARSEPTR FcbParseFname(UBYTE *wTestMode, const BYTE FAR * lpFileName, fcb FAR * lpFcb)
 {
   WORD wRetCodeDrive = FALSE, wRetCodeName = FALSE, wRetCodeExt = FALSE;
 
@@ -151,7 +151,7 @@ UWORD FcbParseFname(UBYTE *wTestMode, const BYTE FAR * lpFileName, fcb FAR * lpF
       ++lpFileName;
     }
     *wTestMode = PARSE_RET_NOWILD;
-    return FP_OFF(lpFileName);
+    return PARSE_END(lpFileName);
   }
 
   /* Now to format the file name into the string                  */
@@ -171,7 +171,7 @@ UWORD FcbParseFname(UBYTE *wTestMode, const BYTE FAR * lpFileName, fcb FAR * lpF
     *wTestMode = PARSE_RET_WILD;
   else
     *wTestMode = PARSE_RET_NOWILD;
-  return FP_OFF(lpFileName);
+  return PARSE_END(lpFileName);
 }
 
 const BYTE FAR * ParseSkipWh(const BYTE FAR * lpFileName)

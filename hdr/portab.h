@@ -177,6 +177,11 @@ extern char DosDataSeg[];
 #else
 /* host gcc (not gcc-ia16): building utils, flat model */
 #define __FLAT__
+#ifdef __riscv
+/* the kernel itself, for 64-bit RISC-V: flat pointers, but with "segments"
+   that are 32-bit paragraph numbers (address / 16), see MK_FP below */
+#define RISCV64
+#endif
 #endif
 
 #else
@@ -206,7 +211,13 @@ We might even deal with a pre-ANSI compiler. This will certainly not compile.
 #define REG            register
 #define API            int      /* linear architecture  */
 #define NONNATIVE
+#ifdef RISCV64
+#undef NONNATIVE
+#define NATIVE                  /* little endian, unaligned access ok */
+#define PARASIZE       16
+#else
 #define PARASIZE       4096     /* "paragraph" size     */
+#endif
 #define CDECL
 #define PASCAL
 #ifdef __GNUC__
@@ -277,11 +288,19 @@ typedef int BOOL;
 /*                                                              */
 typedef char BYTE;
 typedef short WORD;
+#ifdef RISCV64
+typedef int DWORD;
+#else
 typedef long DWORD;
+#endif
 
 typedef unsigned char UBYTE;
 typedef unsigned short UWORD;
+#ifdef RISCV64
+typedef unsigned int UDWORD;
+#else
 typedef unsigned long UDWORD;
+#endif
 
 typedef short SHORT;
 
@@ -289,10 +308,16 @@ typedef unsigned int BITS;      /* for use in bit fields(!)     */
 
 typedef int COUNT;
 typedef unsigned int UCOUNT;
+#ifdef RISCV64
+typedef unsigned int ULONG;     /* long has 64 bits */
+typedef unsigned int PARA;      /* segment or size in paragraphs */
+#else
 typedef unsigned long ULONG;
+typedef unsigned short PARA;
+#endif
 
 #ifdef WITHFAT32
-typedef unsigned long CLUSTER;
+typedef ULONG CLUSTER;
 #else
 typedef unsigned short CLUSTER;
 #endif
@@ -310,7 +335,9 @@ typedef char FAR *ADDRESS;
 typedef void FAR *ADDRESS;
 #endif
 
-#ifdef STRICT
+#ifdef RISCV64
+typedef int LONG;
+#elif defined(STRICT)
 typedef signed long LONG;
 #else
 #define LONG long
@@ -362,10 +389,39 @@ typedef signed long LONG;
 #endif
 #endif
 
-#if defined(MC68K) || defined(__FLAT__)
+#ifdef RISCV64
+#define MK_FP(seg,ofs)         ((VOID *)(((size_t)(PARA)(seg) << 4) + (size_t)(ofs)))
+#define FP_SEG(fp)             ((PARA)((size_t)(fp) >> 4))
+#define FP_OFF(fp)             ((unsigned)((size_t)(fp) & 0xf))
+#elif defined(MC68K) || defined(__FLAT__)
 #define MK_FP(seg,ofs)       ((VOID *)(&(((BYTE *)(size_t)(seg))[(ofs)])))
 #define FP_SEG(fp)             (0)
 #define FP_OFF(fp)             ((size_t)(fp))
+#endif
+
+/* "no paragraph" / "largest size" marker: 0xffff with 16-bit segments */
+#define PARA_NONE              ((PARA)-1)
+
+#ifdef RISCV64
+/* near and far pointers are the same; FP_OFF is only the low 4 bits */
+#define NEAR_PTR(fp)           (fp)
+#define BAD_SFT(fp)            ((size_t)(fp) == (size_t)-1)
+#define NO_CDS                 ((struct cds FAR *)-1)
+#define IS_NO_CDS(fp)          ((fp) == NO_CDS)
+/* pass a register to a function that fills in 16 bits */
+typedef size_t PARSEPTR;       /* FcbParseFname: address after the name */
+#define PARSE_END(fp)          ((PARSEPTR)(fp))
+#define REG16(r)               ((r) = (UWORD)(r), (UWORD *)&(r))
+#define _SS                    0
+void int29(int c);             /* fast console output */
+#else
+#define NEAR_PTR(fp)           ((char *)FP_OFF(fp))
+#define BAD_SFT(fp)            (FP_OFF(fp) == (size_t)-1)
+#define NO_CDS                 ((struct cds FAR *)MK_FP(0xFFFF,0xFFFF))
+#define IS_NO_CDS(fp)          (FP_OFF(fp) == 0xFFFF)
+typedef UWORD PARSEPTR;
+#define PARSE_END(fp)          FP_OFF(fp)
+#define REG16(r)               (&(r))
 #endif
 
 #if defined(__GNUC__) && defined(__FAR)

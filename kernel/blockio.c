@@ -36,9 +36,18 @@ static BYTE *blockioRcsId =
     "$Id: blockio.c 1702 2012-02-04 08:46:16Z perditionc $";
 #endif
 
-#define b_next(bp) ((struct buffer FAR *)(MK_FP(FP_SEG(bp), bp->b_next)))
-#define b_prev(bp) ((struct buffer FAR *)(MK_FP(FP_SEG(bp), bp->b_prev)))
+/* a buffer is identified by its offset in the buffer segment */
+#ifdef RISCV64
+#define BUF_OFF(bp) ((size_t)(bp))
+#define bufptr(fbp) ((struct buffer FAR *)(fbp))
+#define SET_FIRSTBUF(bp) (firstbuf = (bp))
+#else
+#define BUF_OFF(bp) FP_OFF(bp)
 #define bufptr(fbp) ((struct buffer FAR *)(MK_FP(FP_SEG(bp), fbp)))
+#define SET_FIRSTBUF(bp) (*(UWORD *)&firstbuf = FP_OFF(bp))
+#endif
+#define b_next(bp) bufptr((bp)->b_next)
+#define b_prev(bp) bufptr((bp)->b_prev)
 
 /************************************************************************/
 /*                                                                      */
@@ -74,8 +83,8 @@ STATIC void move_buffer(struct buffer FAR *bp, size_t firstbp)
   /* insert bp between firstbp and firstbp->b_prev */
   bp->b_prev = bufptr(firstbp)->b_prev;
   bp->b_next = firstbp;
-  b_next(bp)->b_prev = FP_OFF(bp);
-  b_prev(bp)->b_next = FP_OFF(bp);
+  b_next(bp)->b_prev = BUF_OFF(bp);
+  b_prev(bp)->b_next = BUF_OFF(bp);
 }
 
 STATIC struct buffer FAR *searchblock(ULONG blkno, COUNT dsk)
@@ -84,8 +93,7 @@ STATIC struct buffer FAR *searchblock(ULONG blkno, COUNT dsk)
   struct buffer FAR *bp;
   size_t lastNonFat = 0;
   size_t uncacheBuf = 0;
-  seg bufseg = FP_SEG(firstbuf);
-  size_t firstbp = FP_OFF(firstbuf);
+  size_t firstbp = BUF_OFF(firstbuf);
 
 #ifdef DISPLAY_GETBLOCK
   printf("[searchblock %d, blk %ld, buf ", dsk, blkno);
@@ -94,7 +102,7 @@ STATIC struct buffer FAR *searchblock(ULONG blkno, COUNT dsk)
   /* Search through buffers to see if the required block  */
   /* is already in a buffer                               */
 
-  bp = MK_FP(bufseg, firstbp);
+  bp = firstbuf;
   do
   {
     if ((bp->b_blkno == blkno) &&
@@ -102,26 +110,26 @@ STATIC struct buffer FAR *searchblock(ULONG blkno, COUNT dsk)
     {
       /* found it -- rearrange LRU links      */
 #ifdef DISPLAY_GETBLOCK
-      printf("HIT %04x:%04x]\n", FP_SEG(bp), FP_OFF(bp));
+      printf("HIT %04x:%04x]\n", FP_SEG(bp), BUF_OFF(bp));
 #endif
       bp->b_flag &= ~BFR_UNCACHE;  /* reset uncache attribute */
-      if (FP_OFF(bp) != firstbp)
+      if (BUF_OFF(bp) != firstbp)
       {
-        *(UWORD *)&firstbuf = FP_OFF(bp);
+        SET_FIRSTBUF(bp);
         move_buffer(bp, firstbp);
       }
       return bp;
     }
 
     if (bp->b_flag & BFR_UNCACHE)
-      uncacheBuf = FP_OFF(bp);
+      uncacheBuf = BUF_OFF(bp);
 
     if (bp->b_flag & BFR_FAT)
       fat_count++;
     else
-      lastNonFat = FP_OFF(bp);
+      lastNonFat = BUF_OFF(bp);
     bp = b_next(bp);
-  } while (FP_OFF(bp) != firstbp);
+  } while (BUF_OFF(bp) != firstbp);
 
   /*
      now take either the last buffer in chain (not used recently)
@@ -144,13 +152,13 @@ STATIC struct buffer FAR *searchblock(ULONG blkno, COUNT dsk)
   bp->b_flag |= BFR_UNCACHE;  /* set uncache attribute */
 
 #ifdef DISPLAY_GETBLOCK
-  printf("MISS, replace %04x:%04x]\n", FP_SEG(bp), FP_OFF(bp));
+  printf("MISS, replace %04x:%04x]\n", FP_SEG(bp), BUF_OFF(bp));
 #endif
 
-  if (FP_OFF(bp) != firstbp)          /* move to front */
+  if (BUF_OFF(bp) != firstbp)          /* move to front */
   {
     move_buffer(bp, firstbp);
-    *(UWORD *)&firstbuf = FP_OFF(bp);
+    SET_FIRSTBUF(bp);
   }
   return bp;
 }
@@ -175,7 +183,7 @@ BOOL DeleteBlockInBufferCache(ULONG blknolow, ULONG blknohigh, COUNT dsk, int mo
     }
     bp = b_next(bp);
   }
-  while (FP_OFF(bp) != FP_OFF(firstbuf));
+  while (BUF_OFF(bp) != BUF_OFF(firstbuf));
 
   return FALSE;
 }
@@ -196,7 +204,7 @@ void dumpBufferCache(void)
       printf("\n");
     bp = b_next(bp);
   }
-  while (FP_OFF(bp) != FP_OFF(firstbuf));
+  while (BUF_OFF(bp) != BUF_OFF(firstbuf));
   printf("\n");
 }
 #endif
@@ -256,7 +264,7 @@ VOID setinvld(REG COUNT dsk)
       bp->b_flag = 0;
     bp = b_next(bp);
   }
-  while (FP_OFF(bp) != FP_OFF(firstbuf));
+  while (BUF_OFF(bp) != BUF_OFF(firstbuf));
 }
 
 /*      Check if there is at least one dirty buffer                     */
@@ -272,7 +280,7 @@ BOOL dirty_buffers(REG COUNT dsk)
       return TRUE;
     bp = b_next(bp);
   }
-  while (FP_OFF(bp) != FP_OFF(firstbuf));
+  while (BUF_OFF(bp) != BUF_OFF(firstbuf));
   return FALSE;
 }
 
@@ -296,7 +304,7 @@ BOOL flush_buffers(REG COUNT dsk)
         ok = FALSE;
     bp = b_next(bp);
   }
-  while (FP_OFF(bp) != FP_OFF(firstbuf));
+  while (BUF_OFF(bp) != BUF_OFF(firstbuf));
   return ok;
 }
 
@@ -354,7 +362,7 @@ BOOL flush(void)
     bp->b_flag &= ~BFR_VALID;
     bp = b_next(bp);
   }
-  while (FP_OFF(bp) != FP_OFF(firstbuf));
+  while (BUF_OFF(bp) != BUF_OFF(firstbuf));
 
   network_redirector(REM_FLUSHALL);
 
@@ -432,7 +440,7 @@ UWORD dskxfer(COUNT dsk, ULONG blkno, VOID FAR * buf, UWORD numblocks,
      * Then transfer block through xferbuf (DiskTransferBuffer doesn't work!)
      * (But this won't work for multi-block HMA transfers... are there any?)
      */
-    if (FP_SEG(buf) >= 0xa000 && numblocks == 1 && bufloc != LOC_CONV)
+    if (bufloc != LOC_CONV && FP_SEG(buf) >= 0xa000 && numblocks == 1)
     {
       IoReqHdr.r_trans = deblock_buf;
       if (mode == DSKWRITE)
@@ -493,21 +501,21 @@ void AllocateHMASpace (size_t lowbuffer, size_t highbuffer)
   REG struct buffer FAR *bp = firstbuf;
   int n;
 
-  if (FP_SEG(bp) != 0xffff)
+  if (bufloc == LOC_CONV || FP_SEG(bp) != 0xffff)
     return;
 
   n = LoL_nbuffers;
   do
   {
     /* check if buffer intersects with requested area                  */
-    if (FP_OFF(bp) <= highbuffer && FP_OFF(bp+1) > lowbuffer)
+    if (BUF_OFF(bp) <= highbuffer && BUF_OFF(bp+1) > lowbuffer)
     {
       flush1(bp);
       /* unlink bp from buffer chain */
 
       b_prev(bp)->b_next = bp->b_next;
       b_next(bp)->b_prev = bp->b_prev;
-      if (FP_OFF(bp) == FP_OFF(firstbuf))
+      if (BUF_OFF(bp) == BUF_OFF(firstbuf))
         firstbuf = b_next(bp);
       LoL_nbuffers--;
     }

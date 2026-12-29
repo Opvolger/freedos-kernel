@@ -75,7 +75,11 @@ typedef struct {
   BYTE FAR *sft_bshare;         /* 2b - backward link of file sharing sft    */
 #endif
   WORD sft_mach;                /* 2f - machine number - network apps        */
+#ifdef RISCV64
+  PARA sft_psp;
+#else
   WORD sft_psp;                 /* 31 - owner psp                            */
+#endif
   WORD sft_shroff;              /* 33 - Sharing offset                       */
   CLUSTER sft_cuclust;          /* 35 - File current cluster                 */
 #ifdef WITHFAT32

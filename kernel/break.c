@@ -37,7 +37,12 @@ static BYTE *RcsId =
     "$Id: break.c 885 2004-04-14 15:40:51Z bartoldeman $";
 #endif
 
+#ifdef RISCV64
+extern UBYTE bios_break_flag;   /* 0040:0071 on a PC */
+#define CB_FLG bios_break_flag
+#else
 #define CB_FLG *(UBYTE FAR*)MK_FP(0x0, 0x471)
+#endif
 #define CB_MSK 0x80
 
 /* Check for ^Break/^C.

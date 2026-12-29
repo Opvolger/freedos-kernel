@@ -67,7 +67,7 @@ struct nlsInfoBlock ASM nlsInfo = {
 #ifdef NLS_REORDER_POINTERS
       | NLS_CODE_REORDER_POINTERS
 #endif
-#ifdef __GNUC__
+#if defined(__GNUC__) && !defined(RISCV64)
       , {.seg=DosDataSeg, .off=&nlsPackageHardcoded} /* hardcoded first package */
       , {.seg=DosDataSeg, .off=&nlsPackageHardcoded} /* first item in chain */
 #else
@@ -99,7 +99,7 @@ struct nlsInfoBlock ASM nlsInfo = {
  ***** MUX calling functions ****************************************
  ********************************************************************/
 
-#ifdef __GNUC__
+#if defined(__GNUC__) && !defined(RISCV64)
 #define call_nls(a,b,c,d,e,f) call_nls(f,e,d,c,b,a)
 #endif
 extern long ASMPASCAL call_nls(UWORD, VOID FAR *, UWORD, UWORD, UWORD, UWORD);

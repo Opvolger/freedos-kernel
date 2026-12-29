@@ -477,7 +477,7 @@ struct nlsInfoBlock {           /* This block contains all information
                                    maybe tweaked by NLSFUNC */
   UWORD sysCodePage;            /* system code page */
   unsigned flags;               /* implementation flags */
-#ifdef __GNUC__
+#if defined(__GNUC__) && !defined(RISCV64)
   /* need to initialize using explicit segment/offset */
   union {
     struct { struct nlsPackage *off; char *seg; };

@@ -56,14 +56,18 @@ static BYTE *mcb_hRcsId =
 
 #define MCB_SIZE(x)     ((((LONG)(x))<<4)+sizeof(mcb))
 
-typedef UWORD seg;
+typedef PARA seg;
 typedef UWORD offset;
 
 typedef struct {
   BYTE m_type;                  /* mcb type - chain or end              */
-  UWORD m_psp;                  /* owner id via psp segment             */
-  UWORD m_size;                 /* size of segment in paragraphs        */
+  PARA m_psp;                   /* owner id via psp segment             */
+  PARA m_size;                  /* size of segment in paragraphs        */
+#ifdef RISCV64
+  BYTE m_name[7];               /* the MCB must stay one paragraph      */
+#else
   BYTE m_fill[3];
   BYTE m_name[8];               /* owner name limited to 8 bytes        */
+#endif
 } mcb;
 

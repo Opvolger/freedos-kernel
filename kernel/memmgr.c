@@ -38,7 +38,7 @@ static BYTE *memmgrRcsId =
 #define nxtMCB(mcb) nxtMCBsize((mcb), (mcb)->m_size)
 
 #define mcbFree(mcb) ((mcb)->m_psp == FREE_PSP)
-#define mcbValid(mcb)	( ((mcb)->m_size != 0xffff) && \
+#define mcbValid(mcb)	( ((mcb)->m_size != PARA_NONE) && \
         ((mcb)->m_type == MCB_NORMAL || (mcb)->m_type == MCB_LAST) )
 #define mcbFreeable(mcb)			\
 	((mcb)->m_type == MCB_NORMAL || (mcb)->m_type == MCB_LAST)
@@ -71,7 +71,7 @@ STATIC COUNT joinMCBs(seg para)
 #if 0				/* this spoils QB4's habit to double-free: */
     q->m_type = 'K';            /* Invalidate the magic number (whole MCB) */
 #else
-    q->m_size = 0xffff;		/* mark the now unlinked MCB as "fake" */
+    q->m_size = PARA_NONE;		/* mark the now unlinked MCB as "fake" */
 #endif
   }
 
@@ -86,7 +86,7 @@ void FAR * adjust_far(const void FAR * fp)
   /* and return an adddress adjusted to the nearest paragraph     */
   /* boundary.                                                    */
 
-  if (FP_SEG(fp) == 0xffff)
+  if (FP_SEG(fp) == PARA_NONE)
     return (void FAR *)fp;
 
 #ifndef I86
@@ -110,7 +110,7 @@ void FAR * adjust_far(const void FAR * fp)
    size is the minimum size of the block to search for,
    even if mode == LARGEST.
  */
-COUNT DosMemAlloc(UWORD size, COUNT mode, seg *para, UWORD *asize)
+COUNT DosMemAlloc(PARA size, COUNT mode, seg *para, PARA *asize)
 {
   REG mcb FAR *p;
   mcb FAR *foundSeg;
@@ -125,10 +125,10 @@ searchAgain:
 /*
     Hack to the Umb Region direct for now. Save time and program space.
 */
-  if ((uppermem_link & 1) && uppermem_root != 0xffff)
+  if ((uppermem_link & 1) && uppermem_root != PARA_NONE)
   {
     COUNT tmpmode = (mode == LARGEST ? mem_access_mode : mode);
-    if ((mode != LARGEST || size == 0xffff) &&
+    if ((mode != LARGEST || size == PARA_NONE) &&
         (tmpmode & (FIRST_FIT_UO | FIRST_FIT_U)))
       p = para2far(uppermem_root);
   }
@@ -195,7 +195,7 @@ searchAgain:
   if (!foundSeg || !foundSeg->m_size)
   {                             /* no block to fullfill the request */
     if ((mode != LARGEST) && (mode & FIRST_FIT_U) &&
-	(uppermem_link & 1) && uppermem_root != 0xffff)
+	(uppermem_link & 1) && uppermem_root != PARA_NONE)
     {
       mode &= ~FIRST_FIT_U;
       goto searchAgain;
@@ -262,16 +262,16 @@ stopIt:                        /* reached from FIRST_FIT on match */
  * Known bug: a memory area with a size of the data area of 0 (zero) is
  * not considered a "largest" block. <<Perhaps this is a feature ;-)>>
  */
-COUNT DosMemLargest(UWORD *size)
+COUNT DosMemLargest(PARA *size)
 {
   seg dummy;
   *size = 0;
-  DosMemAlloc(0xffff, LARGEST, &dummy, size);
+  DosMemAlloc(PARA_NONE, LARGEST, &dummy, size);
   if (mem_access_mode & 0x80) /* then the largest block is probably low! */
   {
-    UWORD lowsize = 0;
+    PARA lowsize = 0;
     mem_access_mode &= ~0x80;
-    DosMemAlloc(0xffff, LARGEST, &dummy, &lowsize);
+    DosMemAlloc(PARA_NONE, LARGEST, &dummy, &lowsize);
     mem_access_mode |= 0x80;
     if (lowsize > *size)
       *size = lowsize;
@@ -284,7 +284,7 @@ COUNT DosMemLargest(UWORD *size)
  * This function can be called with para == 0, which eases other parts
  * of the kernel.
  */
-COUNT DosMemFree(UWORD para)
+COUNT DosMemFree(PARA para)
 {
   REG mcb FAR *p;
 
@@ -305,7 +305,7 @@ COUNT DosMemFree(UWORD para)
   /* Mark the mcb as free so that we can later    */
   /* merge with other surrounding free MCBs       */
   p->m_psp = FREE_PSP;
-  fmemset(p->m_name, '\0', 8);
+  fmemset(p->m_name, '\0', sizeof(p->m_name));
 
   return SUCCESS;
 }
@@ -320,7 +320,7 @@ COUNT DosMemFree(UWORD para)
  * If the block shall grow, it is resized to the maximal size less than
  * or equal to size. This is the way MS DOS is reported to work.
  */
-COUNT DosMemChange(UWORD para, UWORD size, UWORD * maxSize)
+COUNT DosMemChange(PARA para, PARA size, PARA * maxSize)
 {
   REG mcb FAR *p; mcb FAR * q;
 
@@ -415,7 +415,7 @@ COUNT DosMemCheck(void)
   return SUCCESS;
 }
 
-COUNT FreeProcessMem(UWORD ps)
+COUNT FreeProcessMem(PARA ps)
 {
   mcb FAR *p;
   BYTE oldumbstate = uppermem_link & 1;
@@ -477,7 +477,7 @@ void DosUmbLink(unsigned n)
   REG mcb FAR *p;
   REG mcb FAR *q;
 
-  if (uppermem_root == 0xffff)
+  if (uppermem_root == PARA_NONE)
     return;
 
   p = para2far(first_mcb);

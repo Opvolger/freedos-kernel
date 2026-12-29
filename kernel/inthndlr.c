@@ -176,7 +176,7 @@ VOID ASMCFUNC int21_syscall(iregs FAR * irp)
 
           /* Get DOS-C release string pointer                     */
         case 0xff:
-#if !defined __GNUC__ || defined  __IA16_FEATURE_ATTRIBUTE_NO_ASSUME_SS_DATA
+#if !defined __GNUC__ || defined RISCV64 || defined  __IA16_FEATURE_ATTRIBUTE_NO_ASSUME_SS_DATA
           irp->DX = FP_SEG(os_release);
 #else  /* TODO: remove this hacky SS != DGROUP workaround  --tkchia 20191207 */
           asm volatile("{ movw %%ds, %0 | mov %0, ds }" : "=g" (irp->DX));
@@ -433,7 +433,7 @@ VOID ASMCFUNC int21_service(iregs FAR * r)
 
   psp->ps_stack = (BYTE FAR *) r;
 
-  fmemcpy(&lr, r, sizeof(lregs) - 4);
+  fmemcpy(&lr, r, sizeof(lregs) - 2 * sizeof(lr.DS));
   lr.DS = r->DS;
   lr.ES = r->ES;
 
@@ -679,7 +679,7 @@ dispatch:
       {
         BYTE FAR *p;
 
-        if ((p = FatGetDrvData(lr.DL, &lr.AL, &lr.CX, &lr.DX)) != NULL)
+        if ((p = FatGetDrvData(lr.DL, &lr.AL, REG16(lr.CX), REG16(lr.DX))) != NULL)
         {
           lr.DS = FP_SEG(p);
           lr.BX = FP_OFF(p);
@@ -723,12 +723,12 @@ dispatch:
 
       /* Read random record(s) using FCB */
     case 0x27:
-      lr.AL = FcbRandomBlockIO(FP_DS_DX, &lr.CX, XFR_READ | XFR_FCB_RANDOM);
+      lr.AL = FcbRandomBlockIO(FP_DS_DX, REG16(lr.CX), XFR_READ | XFR_FCB_RANDOM);
       break;
 
       /* Write random record(s) using FCB */
     case 0x28:
-      lr.AL = FcbRandomBlockIO(FP_DS_DX, &lr.CX, XFR_WRITE | XFR_FCB_RANDOM);
+      lr.AL = FcbRandomBlockIO(FP_DS_DX, REG16(lr.CX), XFR_WRITE | XFR_FCB_RANDOM);
       break;
 
       /* Parse File Name                                              */
@@ -738,22 +738,61 @@ dispatch:
 
       /* Get Date                                                     */
     case 0x2a:
+#ifdef RISCV64
+      {                         /* CX and DX are not adjacent here */
+        struct dosdate dd;
+        lr.AL = DosGetDate(&dd);
+        lr.CX = dd.year;
+        lr.DX = dd.month << 8 | dd.monthday;
+      }
+#else
       lr.AL = DosGetDate((struct dosdate *)&lr.CX);
+#endif
       break;
 
       /* Set Date                                                     */
     case 0x2b:
+#ifdef RISCV64
+      {
+        struct dosdate dd;
+        dd.year = lr.CX;
+        dd.month = lr.DH;
+        dd.monthday = lr.DL;
+        lr.AL = DosSetDate(&dd) == SUCCESS ? 0 : 0xFF;
+      }
+#else
       lr.AL = DosSetDate ((struct dosdate*)&lr.CX) == SUCCESS ? 0 : 0xFF;
+#endif
       break;
 
       /* Get Time                                                     */
     case 0x2c:
+#ifdef RISCV64
+      {
+        struct dostime dt;
+        DosGetTime(&dt);
+        lr.CX = dt.hour << 8 | dt.minute;
+        lr.DX = dt.second << 8 | dt.hundredth;
+      }
+#else
       DosGetTime((struct dostime *)&lr.CL);
+#endif
       break;
 
       /* Set Time                                                     */
     case 0x2d:
+#ifdef RISCV64
+      {
+        struct dostime dt;
+        dt.hour = lr.CH;
+        dt.minute = lr.CL;
+        dt.second = lr.DH;
+        dt.hundredth = lr.DL;
+        lr.AL = DosSetTime(&dt) == SUCCESS ? 0 : 0xFF;
+      }
+#else
       lr.AL = DosSetTime ((struct dostime*)&lr.CX) == SUCCESS ? 0 : 0xFF;
+#endif
       break;
 
       /* Set verify flag                                              */
@@ -867,7 +906,7 @@ dispatch:
 
       /* Dos Get Disk Free Space                                      */
     case 0x36:
-      lr.AX = DosGetFree(lr.DL, &lr.BX, &lr.CX, &lr.DX);
+      lr.AX = DosGetFree(lr.DL, REG16(lr.BX), REG16(lr.CX), REG16(lr.DX));
       break;
 
       /* Undocumented Get/Set Switchar                                */
@@ -1052,15 +1091,20 @@ dispatch:
 
       /* Allocate memory */
     case 0x48:
-      if ((rc = DosMemAlloc(lr.BX, mem_access_mode, &lr.AX, &lr.BX)) < 0)
+    {
+      seg para;
+      PARA size = lr.BX;
+      if ((rc = DosMemAlloc(size, mem_access_mode, &para, &size)) < 0)
       {
-        DosMemLargest(&lr.BX);
+        DosMemLargest(&size);
+        lr.BX = size;
         if (DosMemCheck() != SUCCESS)
           panic("MCB chain corrupted");
         goto error_exit;
       }
-      lr.AX++;   /* DosMemAlloc() returns seg of MCB rather than data */
+      lr.AX = para + 1; /* DosMemAlloc() returns seg of MCB rather than data */
       break;
+    }
 
       /* Free memory */
     case 0x49:
@@ -1077,7 +1121,12 @@ dispatch:
         if (DosMemCheck() != SUCCESS)
           panic("before 4a: MCB chain corrupted");
 
-      if ((rc = DosMemChange(lr.ES, lr.BX, &lr.BX)) < 0)
+    {
+      PARA size = lr.BX;
+      rc = DosMemChange(lr.ES, size, &size);
+      lr.BX = size;
+    }
+      if (rc < 0)
       {
 #if 0
         if (cu_psp == lr.ES)
@@ -1188,8 +1237,8 @@ dispatch:
       {
         case 0x00:
           rc = DosGetFtime((COUNT) lr.BX,       /* Handle               */
-                           &lr.DX,        /* FileDate             */
-                           &lr.CX);       /* FileTime             */
+                           REG16(lr.DX),  /* FileDate             */
+                           REG16(lr.CX));       /* FileTime             */
           break;
 
         case 0x01:
@@ -1224,7 +1273,7 @@ dispatch:
           break;
 
         case 0x03:
-          if (uppermem_root != 0xffff)    /* always error if not exists */
+          if (uppermem_root != PARA_NONE)    /* always error if not exists */
           {
             DosUmbLink(lr.BX);
             break;
@@ -1343,7 +1392,7 @@ dispatch:
         if (lr.DL < lastdrive)
         {
           struct cds FAR *cdsp = CDSp + lr.DL;
-          if (FP_OFF(cdsp->cdsDpb))     /* letter of physical drive?    */
+          if (cdsp->cdsDpb != NULL)     /* letter of physical drive?    */
           {
             cdsp->cdsFlags &= ~CDSPHYSDRV;
             if (lr.AL == 7)
@@ -1480,7 +1529,7 @@ dispatch:
         switch (lr.AL)
         {
           case 1:
-            rc = DosGetCodepage(&lr.BX, &lr.DX);
+            rc = DosGetCodepage(REG16(lr.BX), REG16(lr.DX));
             break;
           case 2:
             rc = DosSetCodepage(lr.BX, lr.DX);
@@ -1742,6 +1791,11 @@ unsupp:
 long_check:
   if (lrc >= SUCCESS)
   {
+#ifdef RISCV64
+    if (lr.AH == 0x3f || lr.AH == 0x40)
+      lr.AX = lrc;              /* CX, and so the result, can be > 64K */
+    else
+#endif
     lr.AX = (UWORD)lrc;
     goto exit_dispatch;
   }
@@ -1759,7 +1813,7 @@ error_exit:
 error_carry:
   SET_CARRY_FLAG();
 exit_dispatch:
-  fmemcpy(r, &lr, sizeof(lregs) - 4); /* copy lr -> r but exclude flags */
+  fmemcpy(r, &lr, sizeof(lregs) - 2 * sizeof(lr.DS)); /* copy lr -> r but exclude flags */
   r->DS = lr.DS;
   r->ES = lr.ES;
 real_exit:;

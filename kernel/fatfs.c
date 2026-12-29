@@ -1802,7 +1802,11 @@ COUNT media_check(REG struct dpb FAR * dpbp)
       /* extend dpb only for internal or FAT32 devices */
       bpb_to_dpb(MediaReqHdr.r_bpptr, dpbp,
                  MediaReqHdr.r_bpptr->bpb_nfsect == 0 ||
+#ifdef RISCV64
+                 TRUE);
+#else
                  FP_SEG(dpbp) == FP_SEG(&os_major));
+#endif
 #else
       bpb_to_dpb(MediaReqHdr.r_bpptr, dpbp);
 #endif
@@ -1826,7 +1830,9 @@ STATIC f_node_ptr sft_to_fnode(int fd)
   fnp->f_dir.dir_date = sftp->sft_date;
   fnp->f_dir.dir_size = sftp->sft_size;
   fnp->f_dpb = sftp->sft_dcb;
-  setdstart(fnp->f_dpb, &fnp->f_dir, sftp->sft_stclust);
+  /* a new SFT entry has no DPB yet: do not read from address 0 */
+  if (fnp->f_dpb != NULL)
+    setdstart(fnp->f_dpb, &fnp->f_dir, sftp->sft_stclust);
 
   fnp->f_diridx = sftp->sft_diridx;
   fnp->f_dirsector = sftp->sft_dirsector;

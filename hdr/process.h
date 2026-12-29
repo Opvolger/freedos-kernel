@@ -38,11 +38,11 @@
 typedef struct {
   union {
     struct {
-      UWORD load_seg;
-      UWORD reloc;
+      PARA load_seg;
+      PARA reloc;
     } _load;
     struct {
-      UWORD env_seg;
+      PARA env_seg;
       CommandTail FAR *cmd_line;
       fcb FAR *fcb_1;
       fcb FAR *fcb_2;
@@ -55,6 +55,25 @@ typedef struct {
 #define exec    ldata._exec
 #define load    ldata._load
 
+#ifdef RISCV64
+/* RISC-V: the pointers have 64 bits, segments 32. The offsets of the FCBs (5c, 6c)
+   and the command line (80) are the same as on x86; there is no CP/M entry point. */
+typedef struct {
+  UWORD ps_exit;                /* 00 unused                       */
+  PARA ps_size;                 /* 02 segment of first byte beyond */
+  intvec ps_isv22,              /* 06 terminate address            */
+         ps_isv23,              /* 0e ctrl-break address           */
+         ps_isv24;              /* 16 critical error address       */
+  PARA ps_parent;               /* 1e parent psp segment           */
+  UBYTE ps_files[20];           /* 22 file table - 0xff is unused  */
+  PARA ps_environ;              /* 36 environment paragraph        */
+  BYTE FAR *ps_stack;           /* 3a user registers of int 21     */
+  UWORD ps_maxfiles;            /* 42 maximum open files           */
+  UBYTE FAR *ps_filetab;        /* 44 open file table pointer      */
+  VOID FAR *ps_prevpsp;         /* 4c previous psp pointer         */
+  UWORD ps_retdosver;           /* 54 version to return on int21/30h */
+  UBYTE ps_fill1[6];            /* 56 */
+#else
 typedef struct {
   UWORD ps_exit;                /* 00 CP/M-like exit point: int 20 */
   UWORD ps_size;                /* 02 segment of first byte beyond */
@@ -89,6 +108,7 @@ typedef struct {
   UBYTE ps_fill2c[7];           /* 49 unused, 7 bytes              */
   UBYTE ps_unix[3];             /* 50 unix style call - 0xcd 0x21 0xcb */
   BYTE ps_fill3[9];             /* 53 */
+#endif
   union {
     struct {
       fcb _ps_fcb1;             /* 5c first command line argument */

@@ -125,6 +125,8 @@ void put_console(int c)
 #if defined DEBUG_PRINT_COMPORT
   fastComPrint(c);
 #endif
+#elif defined(RISCV64)
+  int29(c);
 #elif defined(__GNUC__)
   asm volatile("{ int $0x29 | int 0x29 }" : : "a"(c) : "bx");
 #elif defined(I86)

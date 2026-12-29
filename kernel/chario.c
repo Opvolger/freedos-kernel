@@ -111,7 +111,7 @@ void con_flush(struct dhdr FAR **pdev)
 /* if the sft is invalid, then we just monitor syscon */
 struct dhdr FAR *sft_to_dev(sft FAR *s)
 {
-  if (FP_OFF(s) == (size_t) -1)
+  if (BAD_SFT(s))
     return syscon;
   if (s->sft_flags & SFT_FDEVICE)
     return s->sft_dev;
@@ -152,6 +152,8 @@ STATIC void fast_put_char(unsigned char chr)
 #if defined(__TURBOC__)
     _AL = chr;
     __int__(0x29);
+#elif defined(RISCV64)
+    int29(chr);
 #elif defined(__GNUC__)
     asm volatile("{ int $0x29 | int 0x29 }":: "a"(chr):"bx");
 #elif defined(I86)
@@ -419,7 +421,7 @@ void read_line(int sft_in, int sft_out, keyboard FAR * kp)
             char FAR *sp = fmemchr(&kp->kb_buf[stored_pos],
                                    c2, stored_size - stored_pos);
             if (sp != NULL)
-                new_pos = (FP_OFF(sp) - FP_OFF(&kp->kb_buf[stored_pos])) + 1;
+                new_pos = (unsigned)(sp - (char FAR *)&kp->kb_buf[stored_pos]) + 1;
           }
         }
         /* fall through */

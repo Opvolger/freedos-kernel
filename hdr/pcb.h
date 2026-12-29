@@ -61,8 +61,14 @@ static BYTE *pcb_hRcsId =
 /*                                                                      */
 /* interrupt handler structure definition                               */
 /*                                                                      */
+#ifdef RISCV64
+typedef size_t REGX;            /* a register can hold a pointer          */
+#else
+typedef UWORD REGX;
+#endif
+
 typedef union {
-  UWORD x;                      /* access mode for ax, bx, etc.         */
+  REGX x;                       /* access mode for ax, bx, etc.         */
   struct {
     UBYTE l;                    /* access mode for al, bl, etc.         */
     UBYTE h;                    /* access mode for ah, bh, etc.         */
@@ -77,14 +83,14 @@ typedef union {
 /* maps MS-DOS unique stacking order                                    */
 typedef struct _iregss {
   xreg a, b, c, d;
-  UWORD si, di, bp, ds, es;
-  UWORD ip, cs, flags;
+  REGX si, di, bp, ds, es;
+  REGX ip, cs, flags;
 } iregs;
 
 /* struct used for local copy of registers */
 typedef struct {
   xreg a, b, c, d;
-  UWORD si, di, ds, es;
+  REGX si, di, ds, es;
 } lregs;
 
 /* Process control block for task switching                             */

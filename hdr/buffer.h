@@ -41,8 +41,13 @@ static BYTE *buffer_hRcsId =
 #define BUFFERSIZE MAX_SEC_SIZE
 
 struct buffer {
+#ifdef RISCV64
+  size_t b_next;                /* next buffer in LRU list      */
+  size_t b_prev;                /* previous buffer in LRU list  */
+#else
   UWORD b_next;                 /* next buffer in LRU list      */
   UWORD b_prev;                 /* previous buffer in LRU list  */
+#endif
   BYTE b_unit;                  /* disk for this buffer         */
   BYTE b_flag;                  /* buffer flags                 */
   ULONG b_blkno;                /* block for this buffer        */
