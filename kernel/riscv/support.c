@@ -142,48 +142,12 @@ static intvec vectors[256];
 intvec getvec(unsigned char n) { return vectors[n]; }
 void setvec(unsigned char n, intvec v) { vectors[n] = v; }
 
-/* Processes: only what the built-in program needs, task.c comes later */
-static void close_files(void)
-{
-  psp *p = MK_FP(cu_psp, 0);
-  int i;
-
-  for (i = 5; i < p->ps_maxfiles; i++)
-    if (p->ps_filetab[i] != 0xff)
-      DosClose(i);
-  flush();
-}
-
-void dos_abort(void)
-{
-  close_files();
-  InDOS = 0;
-  break_flg = FALSE;
-}
-
-VOID return_user(void)
-{
-  term_type = 0;
-  dos_abort();
-  user_exit(return_code & 0xff);
-}
-
-void spawn_int23(void)
-{
-  return_code = 0x100;
-  return_user();
-}
-
 ULONG SftGetFsize(int sft_idx)
 {
   sft *s = idx_to_sft(sft_idx);
 
   return BAD_SFT(s) ? (ULONG)DE_INVLDHNDL : s->sft_size;
 }
-
-COUNT DosExec(COUNT mode, exec_blk *ep, BYTE *lp) { return DE_INVLDFUNC; }
-VOID new_psp(seg para, seg cur) { }
-VOID child_psp(seg para, seg cur, int size) { }
 
 VOID int21_syscall(iregs *r);   /* inthndlr.c */
 VOID int21_service(iregs *r);

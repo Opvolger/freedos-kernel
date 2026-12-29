@@ -43,6 +43,9 @@ typedef struct {
     } _load;
     struct {
       PARA env_seg;
+#ifdef RISCV64
+      PARA reserved;            /* so that the pointers are aligned */
+#endif
       CommandTail FAR *cmd_line;
       fcb FAR *fcb_1;
       fcb FAR *fcb_2;

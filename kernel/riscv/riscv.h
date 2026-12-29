@@ -13,7 +13,9 @@ int con_poll(void);             /* next key, -1 if there is none */
 int con_getc(void);             /* wait for a key */
 extern volatile unsigned int bios_ticks;        /* 18.2 Hz, since midnight */
 extern volatile unsigned int bios_days;         /* number of midnights passed */
-_Noreturn void user_exit(long code);    /* end the running program */
+/* run a program in U-mode, until user_exit(); can be nested */
+void user_run(unsigned long entry, unsigned long sp, void *psp);
+_Noreturn void user_exit(void);
 /* transfer sectors of 512 bytes; returns 0 if ok */
 int disk_rw(int unit, int write, unsigned int lba, void *buf, unsigned int count);
 
@@ -22,6 +24,9 @@ int disk_rw(int unit, int write, unsigned int lba, void *buf, unsigned int count
 void dos_init(void *mem_start, void *mem_end, int units);
 void dos_set_clock(int year, int month, int day, int hour, int min, int sec);
 void dos_int21(unsigned long *regs);
-void dos_abort(void);           /* a program crashed: clean up its state */
+_Noreturn void dos_abort(void); /* the running program crashed: end it */
+/* start the first program; env: strings, then an empty string.
+   Returns the exit code (high byte: how it ended) or a negative error */
+long dos_run(const char *name, const char *tail, const char *env);
 
 #endif
