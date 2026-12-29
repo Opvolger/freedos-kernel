@@ -15,11 +15,15 @@ BYTE net_name[16] = "               ";
 BYTE net_set_count = 1;
 BYTE NetDelay = 1, NetRetry = 3;
 
-PARA first_mcb;
 PARA uppermem_root = PARA_NONE;
 UBYTE uppermem_link;
 char *inputptr;
-struct dpb *DPBp = (struct dpb *)-1;
+/* INT 21h/52h returns the address of DPBp; the first MCB is just before that, as on x86 */
+struct { ULONG pad; PARA first_mcb; struct dpb *dpb; } list_of_lists
+  __attribute__((aligned(8))) = { 0, 0, (struct dpb *)-1 };
+asm(".globl first_mcb, DPBp\n"
+    ".set first_mcb, list_of_lists + 4\n"
+    ".set DPBp, list_of_lists + 8");
 sfttbl *sfthead;
 struct dhdr *clock, *syscon;
 WORD maxsecsize = 512;

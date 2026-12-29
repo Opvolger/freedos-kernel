@@ -323,8 +323,11 @@ VOID return_user(void)
   user_exit();
 }
 
+/* ^C: ask the handler of the program, if there is one, else end the program */
 void spawn_int23(void)
 {
+  if (getvec(0x23))
+    break_handler(getvec(0x23));
   term_type = 1;
   return_code = 0x100;
   return_user();

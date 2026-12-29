@@ -9,8 +9,11 @@ enum { R_AX, R_BX, R_CX, R_DX, R_SI, R_DI, R_BP, R_DS, R_ES, R_IP, R_CS,
 
 /* ---- provided by the platform ---- */
 void con_putc(int c);
-int con_poll(void);             /* next key, -1 if there is none */
-int con_getc(void);             /* wait for a key */
+int con_peek(void);             /* next byte from the keyboard, -1 if there is none */
+int con_getc(void);             /* wait for a byte; keys like F1 are 0 and a scan code */
+/* INT 23h: call the handler of the running program. It returns only when the program must end;
+   otherwise the platform starts the INT 21h call again */
+void break_handler(void *handler);
 extern volatile unsigned int bios_ticks;        /* 18.2 Hz, since midnight */
 extern volatile unsigned int bios_days;         /* number of midnights passed */
 /* run a program in U-mode, until user_exit(); can be nested */

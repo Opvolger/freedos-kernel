@@ -137,7 +137,7 @@ COUNT CriticalError(COUNT nFlag, COUNT nDrive, COUNT nError, struct dhdr *dev)
   return FAIL;
 }
 
-/* INT vectors: only stored, nothing calls them yet */
+/* INT vectors: only stored; INT 23h is the only one that is called (spawn_int23) */
 static intvec vectors[256];
 intvec getvec(unsigned char n) { return vectors[n]; }
 void setvec(unsigned char n, intvec v) { vectors[n] = v; }

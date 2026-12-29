@@ -4,15 +4,6 @@
 #include "globals.h"
 #include "riscv.h"
 
-static int ahead = -1;          /* key that was read ahead */
-
-static int key_ready(void)
-{
-  if (ahead < 0)
-    ahead = con_poll();
-  return ahead >= 0;
-}
-
 static WORD con_driver(rqptr rq)
 {
   UBYTE *p;
@@ -22,21 +13,18 @@ static WORD con_driver(rqptr rq)
   {
     case C_INPUT:
       for (p = (UBYTE *)rq->r_trans, n = rq->r_count; n--; p++)
-      {
-        *p = key_ready() ? ahead : con_getc();
-        ahead = -1;
-      }
+        *p = con_getc();
       break;
     case C_NDREAD:
-      if (!key_ready())
+      if (con_peek() < 0)
         return S_DONE | S_BUSY;
-      rq->r_ndbyte = ahead;
+      rq->r_ndbyte = con_peek();
       break;
     case C_ISTAT:
-      return key_ready() ? S_DONE : S_DONE | S_BUSY;
+      return con_peek() >= 0 ? S_DONE : S_DONE | S_BUSY;
     case C_IFLUSH:
-      while (key_ready())
-        ahead = -1;
+      while (con_peek() >= 0)
+        con_getc();
       break;
     case C_OUTPUT:
     case C_OUTVFY:
@@ -104,6 +92,19 @@ COUNT blk_driver(rqptr rq)
       return S_DONE;
     case C_REMMEDIA:
       return S_DONE | S_BUSY;   /* fixed */
+    case C_GENIOCTL:            /* only: get the serial number, the label and the type */
+    {
+      const UBYTE *ebpb = &DiskTransferBuffer[0x24];
+
+      if (rq->r_cat != 8 || rq->r_fun != 0x66)
+        return S_ERROR | S_DONE | E_CMD;
+      if (disk_rw(rq->r_unit, 0, 0, DiskTransferBuffer, 1))
+        return S_ERROR | S_DONE | E_READ;
+      if (*(UWORD *)&DiskTransferBuffer[0x16] == 0)     /* no FAT16 size: this is FAT32 */
+        ebpb = &DiskTransferBuffer[0x40];
+      memcpy(&rq->r_gioc->ioc_serialno, ebpb + 3, 4 + 11 + 8);
+      return S_DONE;
+    }
     default:
       return S_ERROR | S_DONE | E_CMD;
   }
@@ -120,7 +121,7 @@ ddt *getddt(int dev)
 extern WORD clk_driver(rqptr);
 #define DRV(f) (VOID (*)(void))(f), (VOID (*)(void))(f)
 
-struct dhdr blk_dev = { (struct dhdr *)-1, ATTR_HUGE | ATTR_EXCALLS, DRV(blk_driver), { 0 } };
+struct dhdr blk_dev = { (struct dhdr *)-1, ATTR_HUGE | ATTR_EXCALLS | ATTR_GENIOCTL, DRV(blk_driver), { 0 } };
 struct dhdr clk_dev = { &blk_dev, ATTR_CHAR | ATTR_CLOCK, DRV(clk_driver), "CLOCK$  " };
 struct dhdr prn_dev = { &clk_dev, ATTR_CHAR, DRV(nul_driver), "PRN     " };
 struct dhdr aux_dev = { &prn_dev, ATTR_CHAR, DRV(nul_driver), "AUX     " };
