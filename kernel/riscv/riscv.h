@@ -19,12 +19,12 @@ extern volatile unsigned int bios_days;         /* number of midnights passed */
 /* run a program in U-mode, until user_exit(); can be nested */
 void user_run(unsigned long entry, unsigned long sp, void *psp);
 _Noreturn void user_exit(void);
-/* transfer sectors of 512 bytes; returns 0 if ok */
-int disk_rw(int unit, int write, unsigned int lba, void *buf, unsigned int count);
+/* transfer sectors of 512 bytes; drive 0 = A:. Returns 0 if ok */
+int disk_rw(int drive, int write, unsigned int lba, void *buf, unsigned int count);
 
 /* ---- provided by FreeDOS ---- */
-/* memory for programs; number of disk units; time as from the clock */
-void dos_init(void *mem_start, void *mem_end, int units);
+/* memory for programs; the drives (bit 0 = A:); time as from the clock */
+void dos_init(void *mem_start, void *mem_end, unsigned int drives);
 void dos_set_clock(int year, int month, int day, int hour, int min, int sec);
 void dos_int21(unsigned long *regs);
 _Noreturn void dos_abort(void); /* the running program crashed: end it */

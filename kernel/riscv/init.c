@@ -27,23 +27,14 @@ static void init_buffers(void)
   LoL_nbuffers = NBUFFERS;
 }
 
-static void init_drives(int units)
+/* a unit of the block device is a drive number, so there may be holes (A: and C:, no B:) */
+static void init_drives(unsigned int drives)
 {
+  struct dpb *dpb = dpbs;
+  struct dpb **link = &DPBp;
   int i;
 
-  if (units > (int)LENGTH(dpbs))
-    units = LENGTH(dpbs);
-  blk_dev.dh_name[0] = nblkdev = units;
-  for (i = 0; i < units; i++)
-  {
-    dpbs[i].dpb_next = i + 1 < units ? &dpbs[i + 1] : (struct dpb *)-1;
-    dpbs[i].dpb_unit = dpbs[i].dpb_subunit = i;
-    dpbs[i].dpb_device = &blk_dev;
-    dpbs[i].dpb_flags = M_CHANGED;
-  }
-  if (units)
-    DPBp = dpbs;
-
+  *link = (struct dpb *)-1;
   lastdrive = LASTDRIVE;
   CDSp = cds_table;
   for (i = 0; i < LASTDRIVE; i++)
@@ -52,10 +43,17 @@ static void init_drives(int units)
 
     strcpy(c->cdsCurrentPath, "A:\\");
     c->cdsCurrentPath[0] += i;
-    if (i < units)
+    if ((drives >> i & 1) && dpb < dpbs + LENGTH(dpbs))
     {
-      c->cdsDpb = &dpbs[i];
+      *link = dpb;
+      dpb->dpb_next = (struct dpb *)-1;
+      dpb->dpb_unit = dpb->dpb_subunit = i;
+      dpb->dpb_device = &blk_dev;
+      dpb->dpb_flags = M_CHANGED;
+      link = &dpb->dpb_next;
+      c->cdsDpb = dpb++;
       c->cdsFlags = CDSPHYSDRV;
+      blk_dev.dh_name[0] = nblkdev = i + 1;
     }
     c->cdsStrtClst = 0xffff;
     c->cdsParam = 0xffff;
@@ -76,7 +74,7 @@ static void init_psp(void)
   dta = &psp0.ps_cmd;
 }
 
-void dos_init(void *mem_start, void *mem_end, int units)
+void dos_init(void *mem_start, void *mem_end, unsigned int drives)
 {
   mcb *m;
 
@@ -93,7 +91,7 @@ void dos_init(void *mem_start, void *mem_end, int units)
   clock = &clk_dev;
   syscon = &con_dev;
   init_buffers();
-  init_drives(units);
+  init_drives(drives);
   init_psp();
 
   /* handles 0-4: CON CON CON AUX PRN; 1 is opened as handle 0 first */
