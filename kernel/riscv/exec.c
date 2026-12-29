@@ -102,7 +102,7 @@ static COUNT child_env(PARA env_seg, seg *env, const char *name)
 
 static int read_at(COUNT fd, u64 offset, void *buf, u64 size)
 {
-  return offset + size <= 0x7fffffff && SftSeek(fd, offset, 0) == SUCCESS
+  return size <= 0x7fffffff && offset <= 0x7fffffff - size && SftSeek(fd, offset, 0) == SUCCESS
       && DosRWSft(fd, size, buf, XFR_READ) == (long)size;
 }
 
@@ -154,6 +154,12 @@ static COUNT read_headers(COUNT fd, struct image *im)
   return SUCCESS;
 }
 
+/* is addr..addr+size inside the image? Written so that it can not overflow */
+static int inside(const struct image *im, u64 addr, u64 size)
+{
+  return addr >= im->low && addr <= im->high && size <= im->high - addr;
+}
+
 /* base: what to add to an address in the file */
 static COUNT load_image(COUNT fd, struct image *im, u64 base)
 {
@@ -172,7 +178,7 @@ static COUNT load_image(COUNT fd, struct image *im, u64 base)
 
     if (im->s[i].type != PT_DYNAMIC)
       continue;
-    if (im->s[i].vaddr < im->low || im->s[i].vaddr + im->s[i].memsz > im->high)
+    if (!inside(im, im->s[i].vaddr, im->s[i].memsz))
       return DE_INVLDFMT;
     d = (const u64 *)(base + im->s[i].vaddr);
     for (end = d + im->s[i].memsz / 8; d + 1 < end && d[0]; d += 2)
@@ -189,14 +195,14 @@ static COUNT load_image(COUNT fd, struct image *im, u64 base)
     const struct elf_rela *r = (const struct elf_rela *)(base + rela[t]);
     u64 n = size[t] / sizeof(*r);
 
-    if (n && (rela[t] < im->low || rela[t] + size[t] > im->high))
+    if (n && !inside(im, rela[t], size[t]))
       return DE_INVLDFMT;
     for (; n--; r++)
     {
       if (r->info == 0)
         continue;
       /* only R_RISCV_RELATIVE: programs have no shared libraries */
-      if (r->info != 3 || r->offset < im->low || r->offset + 8 > im->high)
+      if (r->info != 3 || !inside(im, r->offset, 8))
         return DE_INVLDFMT;
       *(u64 *)(base + r->offset) = base + r->addend;
     }
