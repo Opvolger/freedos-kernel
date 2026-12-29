@@ -320,6 +320,7 @@ VOID return_user(void)
   flush();
   term_type = 0;
   break_flg = FALSE;
+  program_ended();
   user_exit();
 }
 

@@ -19,6 +19,8 @@ extern volatile unsigned int bios_days;         /* number of midnights passed */
 /* run a program in U-mode, until user_exit(); can be nested */
 void user_run(unsigned long entry, unsigned long sp, void *psp);
 _Noreturn void user_exit(void);
+/* a program has ended, also after a crash */
+void program_ended(void);
 /* transfer sectors of 512 bytes; drive 0 = A:. Returns 0 if ok */
 int disk_rw(int drive, int write, unsigned int lba, void *buf, unsigned int count);
 
